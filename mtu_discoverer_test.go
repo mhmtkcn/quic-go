@@ -38,6 +38,23 @@ func TestMTUDiscovererTiming(t *testing.T) {
 	require.True(t, d.ShouldSendProbe(now))
 }
 
+func TestMTUDiscovererMinimumStep(t *testing.T) {
+	d := newMTUDiscoverer(utils.NewRTTStats(), 1200, 1222, nil)
+	now := monotime.Now()
+	// After losing probes at 1211 and 1205, bisecting again would only gain 2 bytes.
+	for _, want := range []protocol.ByteCount{1211, 1205} {
+		ping, size := d.GetPing(now)
+		require.Equal(t, want, size)
+		ping.Handler.OnLost(ping.Frame)
+	}
+	require.False(t, d.done())
+	ping, size := d.GetPing(now)
+	require.Equal(t, protocol.ByteCount(1204), size)
+	ping.Handler.OnAcked(ping.Frame)
+	require.Equal(t, size, d.CurrentSize())
+	require.True(t, d.done())
+}
+
 func TestMTUDiscovererAckAndLoss(t *testing.T) {
 	const rtt = 200 * time.Millisecond
 	rttStats := utils.NewRTTStats()

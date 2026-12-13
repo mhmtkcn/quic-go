@@ -14,6 +14,8 @@ const (
 	// At some point, we have to stop searching for a higher MTU.
 	// We're happy to send a packet that's 10 bytes smaller than the actual MTU.
 	maxMTUDiff protocol.ByteCount = 20
+	// Avoid probing for very small increases after consecutive losses.
+	minMTUStep protocol.ByteCount = 4
 	// send a probe packet every mtuProbeDelay RTTs
 	mtuProbeDelay = 5
 	// Once maxLostMTUProbes MTU probe packets larger than a certain size are lost,
@@ -152,7 +154,7 @@ func (f *mtuFinder) ShouldSendProbe(now monotime.Time) bool {
 func (f *mtuFinder) GetPing(now monotime.Time) (ackhandler.Frame, protocol.ByteCount) {
 	var size protocol.ByteCount
 	if f.lastProbeWasLost {
-		size = (f.min + f.lost[0]) / 2
+		size = max(f.min+minMTUStep, (f.min+f.lost[0])/2)
 	} else {
 		size = (f.min + f.max()) / 2
 	}
