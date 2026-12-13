@@ -2880,6 +2880,15 @@ func (c *Conn) sendProbePacket(sendMode ackhandler.SendMode, now monotime.Time) 
 	default:
 		return fmt.Errorf("connection BUG: unexpected send mode: %d", sendMode)
 	}
+	// A smaller MTU beyond the local interface can silently drop the server's
+	// first flight. Retry at the QUIC minimum on a handshake PTO, unless the
+	// application explicitly configured a packet size.
+	if c.perspective == protocol.PerspectiveServer && !c.handshakeComplete && encLevel != protocol.Encryption1RTT &&
+		c.config.InitialPacketSize == 0 && c.mtuDiscoverer != nil && c.mtuDiscoverer.CurrentSize() > protocol.MinInitialPacketSize {
+		c.mtuDiscoverer.Reset(protocol.MinInitialPacketSize, c.maxMTU())
+		c.maxPayloadSizeEstimate.Store(uint32(estimateMaxPayloadSize(protocol.MinInitialPacketSize)))
+		c.sentPacketHandler.SetMaxDatagramSize(protocol.MinInitialPacketSize)
+	}
 	// Queue probe packets until we actually send out a packet,
 	// or until there are no more packets to queue.
 	var packet *coalescedPacket
